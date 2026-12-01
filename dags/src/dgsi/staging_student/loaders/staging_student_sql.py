@@ -222,6 +222,7 @@ def merge_batch_with_audit(
     batch_keys: List[str],
     compare_pairs: List[Tuple[str, str]],  # (src/temp, tgt/target)
     audit_writer: AuditWriter = None,
+    touch_pair: Optional[Tuple[str, str]] = None,  # (src/temp, tgt/target)
 ) -> Tuple[int, int, List[dict]]:
     """
     MERGE ต่อ batch + audit เฉพาะ update ที่ "ต่างจริง"
@@ -229,6 +230,8 @@ def merge_batch_with_audit(
     - normalize compare (trim/lower/replace NBSP+tab)
     - กัน NULL/ว่าง ไม่ให้ overwrite
     - นับ UPDATE เฉพาะที่มี changes จริง
+    - touch_pair: คอลัมน์เวลาที่เขียนเฉพาะตอน INSERT / UPDATE จริง (หรือแถวเดิมที่ยังว่าง)
+      ไม่นับเป็น diff ไม่งั้นค่าที่เปลี่ยนทุกรอบจะทำให้ทุกแถวถูก update
     """
 
     if not batch_keys:
@@ -271,26 +274,33 @@ def merge_batch_with_audit(
         )
         or "1 = 0"
     )
+    if touch_pair:
+        # แถวเดิมที่ยังไม่มีเวลา (ก่อนเพิ่มคอลัมน์) ได้เวลาของรอบแรก
+        diff_conditions = f"({diff_conditions}) OR T.[{touch_pair[1]}] IS NULL"
 
     # update: ไม่ให้ NULL/empty overwrite + เขียนค่า clean แล้ว
-    update_clause = (
-        ",\n        ".join([f"""
+    update_items = [f"""
                 T.[{tgt}] = CASE
                   WHEN {_clean_value('S', src)} IS NULL THEN T.[{tgt}]
                   WHEN {_norm('S', src)} <> {_norm('T', tgt)} THEN {_clean_value('S', src)}
                   ELSE T.[{tgt}]
                 END
-                """.strip() for (src, tgt) in compare_pairs])
+                """.strip() for (src, tgt) in compare_pairs]
+    if touch_pair:
+        update_items.append(f"T.[{touch_pair[1]}] = S.[{touch_pair[0]}]")
+    update_clause = (
+        ",\n        ".join(update_items)
         or f"T.[{key_col_target}] = T.[{key_col_target}]"
     )
 
     # insert: ใส่ค่า clean แล้ว (กันรันแล้ว diff ซ้ำ)
+    insert_pairs = compare_pairs + ([touch_pair] if touch_pair else [])
     insert_cols = ", ".join(
-        [f"[{key_col_target}]"] + [f"[{tgt}]" for (_, tgt) in compare_pairs]
+        [f"[{key_col_target}]"] + [f"[{tgt}]" for (_, tgt) in insert_pairs]
     )
     insert_vals = ", ".join(
         [f"S.[{key_col_temp}]"]
-        + [f"{_clean_value('S', src)}" for (src, _) in compare_pairs]
+        + [f"{_clean_value('S', src)}" for (src, _) in insert_pairs]
     )
 
     output_cols = (
@@ -403,6 +413,7 @@ def merge_all_in_batches(
     ignore_cols: Optional[
         List[str]
     ] = None,  # ตัดคอลัมน์ที่เปลี่ยนทุกครั้ง เช่น updated_at, load_ts
+    touch_col: Optional[str] = None,  # คอลัมน์เวลา เขียนเฉพาะแถวที่ insert/update จริง
 ) -> Tuple[int, int, List[dict]]:
     """
     - อ่าน keys จาก temp table
@@ -450,10 +461,14 @@ def merge_all_in_batches(
 
     compare_pairs: List[Tuple[str, str]] = []
     excluded: List[str] = []
+    touch_pair: Optional[Tuple[str, str]] = None
 
     for c in temp_cols:
         lc = c.lower()
         if lc in {temp_key.lower(), "_row_order"}:
+            continue
+        if touch_col and lc == touch_col.lower() and lc in target_map:
+            touch_pair = (c, target_map[lc])
             continue
         if lc in ignore_cols_set:
             excluded.append(c)
@@ -467,6 +482,7 @@ def merge_all_in_batches(
 
     logger.info("Excluded columns: %s", excluded)
     logger.info("Compare pairs (temp->target) sample: %s", compare_pairs[:20])
+    logger.info("Touch column (temp->target): %s", touch_pair)
 
     batches = chunk_list(keys, batch_size)
     inserted_total, updated_total = 0, 0
@@ -485,6 +501,7 @@ def merge_all_in_batches(
                 batch_keys=batch,
                 compare_pairs=compare_pairs,
                 audit_writer=audit_writer,
+                touch_pair=touch_pair,
             )
 
         inserted_total += ins

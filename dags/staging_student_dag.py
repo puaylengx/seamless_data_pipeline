@@ -227,6 +227,7 @@ def staging_student_etl():
             key_col=job.key_col,
             batch_size=job.batch_size,
             audit_writer=write_audit_line,  # ✅ audit แบบ finance invoice
+            touch_col="timestamp",  # เปลี่ยนเฉพาะแถวที่ insert/update จริง
         )
 
         # drop temp

@@ -30,6 +30,7 @@ from src.dgsi.staging_student.extractors.staging_student_sql_server import build
 from src.dgsi.staging_student.validators.datadict import (  # noqa: E402
     NOTES,
     build_rules,
+    failure_samples,
     latest_datadict,
     load_datadict,
     rule_label,
@@ -82,6 +83,7 @@ def main() -> int:
     p.add_argument("--schema", default="dbo")
     p.add_argument("--view", default="StagingStudent")
     p.add_argument("--sql-only", action="store_true", help="พิมพ์ SQL ไปรันเองใน SSMS ไม่ต่อ DB")
+    p.add_argument("--limit", type=int, default=20, help="จำนวน studentCode ที่แสดงต่อกฎที่ไม่ผ่าน (default 20)")
     args = p.parse_args()
 
     path = latest_datadict(args.datadict_dir)
@@ -103,6 +105,7 @@ def main() -> int:
     )
     engine = build_engine_from_airflow_conn(conn)
     issues = validate_against_datadict(engine, args.schema, args.view, spec)
+    failure_samples(engine, args.schema, args.view, spec, issues, limit=args.limit)
 
     errors = [i for i in issues if i["severity"] == "error"]
     warns = [i for i in issues if i["severity"] == "warn"]
@@ -113,6 +116,8 @@ def main() -> int:
         icon = {"error": "❌", "warn": "⚠️ ", "info": "ℹ️ "}[i["severity"]]
         n = "-" if i["bad_rows"] is None else f"{i['bad_rows']:,}"
         print(f"  {icon} {i['column']:<22} {rule_label(i['rule']):<40} {n:>8}")
+        for x in i.get("samples", []):
+            print(f"       studentCode {x['studentCode']:<12} ค่าที่พบ: {x['value']}")
     print("\n✅ ผ่าน" if not errors else "\n❌ ไม่ผ่าน — ต้องแก้ข้อมูลหรือเพิ่มข้อยกเว้นก่อนขึ้นจริง")
     return 1 if errors else 0
 

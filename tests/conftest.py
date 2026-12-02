@@ -33,6 +33,10 @@ FIELDS = [
 ]
 
 
+# ฟิลด์ที่เป็นข้อมูลส่วนบุคคล (Personal = Yes) — ไม่แสดงค่าจริงในอีเมล
+PERSONAL = {"lastNameTh", "lastNameEn", "birthdate", "citizenId", "passportId"}
+
+
 def write_datadict(path: Path, fields=FIELDS) -> Path:
     wb = openpyxl.Workbook()
     wb.active.title = "Intro"
@@ -40,7 +44,7 @@ def write_datadict(path: Path, fields=FIELDS) -> Path:
     ws.append(["No", "Name", "DataType", "Description", "Required", "Example", "Personal", "หมายเหตุ"])
     ws.append(["ลำดับ", "ชื่อรายการ", "ชนิดข้อมูล(ขนาด)", "คำอธิบาย", "เป็นรายการที่ต้องมี", "ตัวอย่าง", "ข้อมูลส่วนบุคคล ?", None])
     for no, (name, dtype, desc, req, example) in enumerate(fields, 1):
-        ws.append([no, name, dtype, desc, req, example, "No", None])
+        ws.append([no, name, dtype, desc, req, example, "Yes" if name in PERSONAL else "No", None])
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)
     return path

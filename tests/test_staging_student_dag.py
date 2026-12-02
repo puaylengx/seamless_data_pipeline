@@ -72,6 +72,7 @@ def _validate_fakes(datadict_file, issues=None, error=None):
         "build_engine_from_airflow_conn": lambda conn: None,
         "write_audit_line": lambda payload: None,
         "validate_against_datadict": run,
+        "failure_samples": lambda *a, **k: None,
     }
 
 

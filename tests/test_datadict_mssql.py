@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import text
 
-from src.dgsi.staging_student.validators.datadict import load_datadict, validate_against_datadict
+from src.dgsi.staging_student.validators.datadict import failure_samples, load_datadict, validate_against_datadict
 
 pytestmark = pytest.mark.skipif(not os.getenv("MSSQL_TEST_HOST"), reason="ไม่ได้ตั้ง MSSQL_TEST_HOST")
 
@@ -100,6 +100,22 @@ def test_validate_counts_on_sql_server(engine, tmp_path):
 
     got = {(i["rule"], i["column"], i["severity"]): i["bad_rows"] for i in issues}
     assert got == EXPECTED
+
+
+def test_failure_samples_show_student_codes(engine, datadict_file):
+    spec = load_datadict(datadict_file)
+    issues = validate_against_datadict(engine, "dbo", "StagingStudent", spec)
+    failure_samples(engine, "dbo", "StagingStudent", spec, issues, limit=1)
+    got = {(i["column"], i["rule"]): i.get("samples") for i in issues}
+
+    # error เท่านั้นที่มีตัวอย่าง เรียงตาม studentCode และจำกัดตาม limit
+    assert got[("citizenId", "required")] == [{"studentCode": "6100001", "value": "(ว่าง)"}]
+    assert got[("studentStatusName", "allowed_values")] == [{"studentCode": "6000001", "value": "deleted"}]
+    # birthdate เป็นข้อมูลส่วนบุคคล: ไม่แสดงค่าจริง
+    assert got[("birthdate", "format_yyyy/MM/dd")] == [
+        {"studentCode": "6000001", "value": "(ข้อมูลส่วนบุคคล · ยาว 10 ตัวอักษร)"}
+    ]
+    assert got[("programCode", "required_cohort_50_56")] is None  # warning ไม่ต้องมีตัวอย่าง
 
 
 def test_missing_view_raises(engine, datadict_file):

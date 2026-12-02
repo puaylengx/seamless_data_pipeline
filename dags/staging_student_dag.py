@@ -48,6 +48,7 @@ from src.dgsi.staging_student.loaders.staging_student_sql import (
 )
 from src.dgsi.staging_student.validators.datadict import (
     build_rules,
+    failure_samples,
     latest_datadict,
     load_datadict,
     rule_label,
@@ -283,6 +284,11 @@ def staging_student_etl():
             spec = load_datadict(datadict_file)
             engine = build_engine_from_airflow_conn(get_conn("mssql_data_op"))
             issues = validate_against_datadict(engine, "dbo", "StagingStudent", spec)
+            try:
+                # studentCode ที่ไม่ผ่าน (สูงสุด 20 ต่อกฎ) — ถ้าดึงไม่ได้ ยังส่งผลตรวจตามปกติ
+                failure_samples(engine, "dbo", "StagingStudent", spec, issues)
+            except Exception:
+                logger.exception("ดึงรายการ studentCode ที่ไม่ผ่านไม่สำเร็จ")
         except Exception as e:
             logger.exception("⚪ ตรวจ datadict ไม่สำเร็จ")
             result = {"status": "error", "view": view, "message": f"{type(e).__name__}: {e}", "issues": []}
@@ -291,6 +297,8 @@ def staging_student_etl():
                 i["label"] = rule_label(i["rule"])
                 icon = {"error": "❌", "warn": "⚠️", "info": "ℹ️"}[i["severity"]]
                 logger.warning("%s datadict: %s %s bad_rows=%s", icon, i["column"], i["rule"], i["bad_rows"])
+                for x in i.get("samples", []):
+                    logger.warning("    studentCode=%s value=%s", x["studentCode"], x["value"])
             write_audit_line({"type": "datadict_check", "view": view, "file": str(datadict_file), "issues": issues})
             errors = sum(1 for i in issues if i["severity"] == "error")
             result = {

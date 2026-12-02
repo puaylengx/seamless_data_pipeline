@@ -96,6 +96,8 @@ def load_datadict(path: str | Path) -> list[dict]:
             "allowed": [l[2:].strip() for l in desc.splitlines() if l.startswith("- ")],
             "date_format": isinstance(example, str) and bool(DATE_EXAMPLE.match(example.strip())),
             "example": example,
+            # Personal = Yes / Yes (Sensitive): ไม่แสดงค่าจริงในอีเมล
+            "personal": str(r.get("Personal") or "").strip().lower().startswith("yes"),
         })
     return spec
 
@@ -181,3 +183,35 @@ def validate_against_datadict(engine, schema: str, view: str, spec: list[dict]) 
                 for (c, rule, _, sev), n in zip(rules, counts) if n
             ]
     return issues
+
+
+def describe_value(value, length, personal: bool) -> str:
+    """ค่าที่พบ สำหรับแสดงในอีเมล — ข้อมูลส่วนบุคคลไม่แสดงค่าจริง"""
+    if value is None or str(value).strip() == "":
+        return "(ว่าง)"
+    if personal:
+        return f"(ข้อมูลส่วนบุคคล · ยาว {length} ตัวอักษร)"
+    v = str(value)
+    return v if len(v) <= 60 else v[:60] + "…"
+
+
+def failure_samples(
+    engine, schema: str, view: str, spec: list[dict], issues: list[dict], key: str = "studentCode", limit: int = 20
+) -> None:
+    """ใส่ issue["samples"] = [{key, value}] ให้ทุก error (สูงสุด limit แถวต่อกฎ เรียงตาม key)"""
+    conds = {(c, r): cond for c, r, cond, sev in build_rules(spec) if sev == "error"}
+    personal = {f["name"]: f.get("personal", False) for f in spec}
+    with engine.connect() as conn:
+        for i in issues:
+            cond = conds.get((i["column"], i["rule"]))
+            if i["severity"] != "error" or cond is None:
+                continue
+            col = _q(i["column"])
+            rows = conn.execute(text(
+                f"SELECT TOP ({int(limit)}) CAST({_q(key)} AS nvarchar(50)), CAST({col} AS nvarchar(200)), "
+                f"LEN(CAST({col} AS nvarchar(max))) FROM {_q(schema)}.{_q(view)} WHERE {cond} ORDER BY {_q(key)}"
+            )).fetchall()
+            i["samples"] = [
+                {key: code, "value": describe_value(value, length, personal.get(i["column"], False))}
+                for code, value, length in rows
+            ]

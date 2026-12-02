@@ -12,6 +12,7 @@ from src.dgsi.staging_student.validators.datadict import (
     build_rules,
     latest_datadict,
     load_datadict,
+    describe_value,
     rule_label,
 )
 
@@ -26,6 +27,21 @@ def test_load_datadict_reads_fields(datadict_file):
     assert spec["studentStatusName"]["allowed"] == ["studying", "graduated"]
     assert spec["birthdate"]["date_format"] and spec["dateGraduation"]["date_format"]
     assert not spec["studentCode"]["date_format"]  # ตัวอย่างเป็นตัวเลข ไม่ใช่วันที่
+    assert spec["citizenId"]["personal"] and not spec["studentStatusName"]["personal"]
+
+
+@pytest.mark.parametrize(
+    "value, length, personal, shown",
+    [
+        (None, None, False, "(ว่าง)"),
+        ("  ", 0, True, "(ว่าง)"),
+        ("deleted", 7, False, "deleted"),
+        ("3100900471234", 13, True, "(ข้อมูลส่วนบุคคล · ยาว 13 ตัวอักษร)"),  # ไม่แสดงค่าจริง
+        ("x" * 70, 70, False, "x" * 60 + "…"),
+    ],
+)
+def test_describe_value(value, length, personal, shown):
+    assert describe_value(value, length, personal) == shown
 
 
 def _touch(path: Path, mtime: float) -> None:

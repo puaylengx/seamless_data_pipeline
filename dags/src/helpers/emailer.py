@@ -223,7 +223,7 @@ def _validation_html(v: dict) -> str:
         f'<thead><tr style="background:#f8f9fa;"><th align="left" {th}>ระดับ</th><th align="left" {th}>คอลัมน์</th>'
         f'<th align="left" {th}>กฎ</th><th align="right" {th}>แถว</th></tr></thead>'
         f'<tbody style="font-size:13px;">{rows}</tbody></table>'
-        '<div style="color:#6c757d; font-size:12px; margin-top:6px;">* ข้อมูลโหลดเข้าตารางแล้วตามปกติ · รายละเอียดอยู่ใน log ของ task validate_datadict</div>'
+        '<div style="color:#6c757d; font-size:12px; margin-top:6px;">* ข้อมูลโหลดเข้าตารางแล้วตามปกติ · รายละเอียดอยู่ใน log ของ task validate</div>'
     )
     note_html = "" if not notes else (
         '<div style="background:#e7f1ff; border:1px solid #cfe2ff; border-radius:10px; padding:10px 14px; margin-top:12px; color:#084298; font-size:13px;">'

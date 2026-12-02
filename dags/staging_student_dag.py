@@ -10,7 +10,7 @@ import math
 
 from airflow.decorators import dag, task
 from airflow.sdk import get_current_context
-from airflow.exceptions import AirflowFailException
+from airflow.exceptions import AirflowFailException, AirflowSkipException
 from airflow.hooks.base import BaseHook
 
 # ------------------------------------------------------------------
@@ -273,9 +273,9 @@ def staging_student_etl():
     # ------------------------------------------------------------
     # validate: view ที่ผู้ใช้อ่าน ต้องตรงกับ Data Dictionary
     # ------------------------------------------------------------
-    @task(retries=0)
-    def validate_datadict(load_result: dict) -> dict:
-        # ไม่ fail ที่นี่: ส่งผลให้ notify รวมไว้ในอีเมลเดียว แล้ว notify จะทำให้ DAG แดงเอง
+    # on_failure_callback=None: ผลจะไปอยู่ในอีเมลสรุปของ notify แล้ว ไม่ต้องส่งอีเมลแจ้ง failure ซ้ำ
+    @task(retries=0, on_failure_callback=None)
+    def validate(load_result: dict) -> dict:
         view = "dbo.StagingStudent"
         try:
             datadict_file = latest_datadict(get_staging_student_datadict_dir())
@@ -285,41 +285,50 @@ def staging_student_etl():
             issues = validate_against_datadict(engine, "dbo", "StagingStudent", spec)
         except Exception as e:
             logger.exception("⚪ ตรวจ datadict ไม่สำเร็จ")
-            return {"status": "error", "view": view, "message": f"{type(e).__name__}: {e}", "issues": []}
+            result = {"status": "error", "view": view, "message": f"{type(e).__name__}: {e}", "issues": []}
+        else:
+            for i in issues:
+                i["label"] = rule_label(i["rule"])
+                icon = {"error": "❌", "warn": "⚠️", "info": "ℹ️"}[i["severity"]]
+                logger.warning("%s datadict: %s %s bad_rows=%s", icon, i["column"], i["rule"], i["bad_rows"])
+            write_audit_line({"type": "datadict_check", "view": view, "file": str(datadict_file), "issues": issues})
+            errors = sum(1 for i in issues if i["severity"] == "error")
+            result = {
+                "status": "failed" if errors else "ok",
+                "view": view,
+                "file": datadict_file.name,
+                "fields": len(spec),
+                "rules": len(build_rules(spec)),
+                "issues": issues,
+            }
 
-        for i in issues:
-            i["label"] = rule_label(i["rule"])
-            icon = {"error": "❌", "warn": "⚠️", "info": "ℹ️"}[i["severity"]]
-            logger.warning("%s datadict: %s %s bad_rows=%s", icon, i["column"], i["rule"], i["bad_rows"])
-        write_audit_line({"type": "datadict_check", "view": view, "file": str(datadict_file), "issues": issues})
-
-        errors = sum(1 for i in issues if i["severity"] == "error")
-        return {
-            "status": "failed" if errors else "ok",
-            "view": view,
-            "file": datadict_file.name,
-            "fields": len(spec),
-            "rules": len(build_rules(spec)),
-            "issues": issues,
-        }
+        # ส่งผลให้ notify ก่อน แล้วค่อยทำให้ task นี้แดง (ข้อมูลโหลดเสร็จแล้ว ไม่ย้อนกลับ)
+        get_current_context()["ti"].xcom_push(key="validation", value=result)
+        if result["status"] == "error":
+            raise AirflowFailException(f"ตรวจ datadict ไม่สำเร็จ: {result['message']}")
+        if result["status"] == "failed":
+            errors = sum(1 for i in result["issues"] if i["severity"] == "error")
+            raise AirflowFailException(f"{view} ไม่ตรง datadict {errors} รายการ (ดูอีเมลสรุป)")
+        return result
 
     # ------------------------------------------------------------
     # notify: อีเมลเดียว = ผลการโหลด + ผลตรวจ datadict
     # ------------------------------------------------------------
-    # on_failure_callback=None: อีเมลสรุปบอกผลแล้ว ไม่ต้องส่งอีเมลแจ้ง failure ซ้ำ
-    @task(retries=0, on_failure_callback=None)
-    def notify(load_result: dict, validation: dict):
+    # all_done: ส่งอีเมลแม้ validate จะแดง
+    @task(retries=0, trigger_rule="all_done")
+    def notify():
+        ti = get_current_context()["ti"]
+        load_result = ti.xcom_pull(task_ids="load")
+        if not load_result:
+            # load ล้ม: task_failure_alert ส่งอีเมลแจ้งไปแล้ว
+            raise AirflowSkipException("load ไม่สำเร็จ — ไม่ส่งอีเมลสรุป")
+        validation = ti.xcom_pull(task_ids="validate", key="validation") or {
+            "status": "error", "view": "dbo.StagingStudent", "message": "ไม่ได้รับผลจาก task validate (ดู log)", "issues": [],
+        }
         email_cfg = load_email_config_from_env()
         #  ให้แน่ใจว่า load_result มี updated_samples (จาก loader) หรือส่งแยกก็ได้
         updated_samples = load_result.get("updated_samples") or []
         send_summary_email(load_result, email_cfg, updated_samples, validation=validation)
-
-        # ข้อมูลโหลดเสร็จแล้ว ไม่ย้อนกลับ; แค่ทำให้ DAG แดงให้เห็นว่ามีเรื่องต้องแก้
-        if validation.get("status") == "error":
-            raise AirflowFailException(f"ตรวจ datadict ไม่สำเร็จ: {validation.get('message')}")
-        errors = sum(1 for i in validation.get("issues", []) if i.get("severity") == "error")
-        if errors:
-            raise AirflowFailException(f"{validation.get('view')} ไม่ตรง datadict {errors} รายการ (ดูอีเมลสรุป)")
 
     # -------------------------------
     # DAG wiring
@@ -328,7 +337,7 @@ def staging_student_etl():
     raw = extract_to_file()
     clean = transform_file(raw)
     result = load(clean["path"], clean, start_ts)
-    notify(result, validate_datadict(result))
+    validate(result) >> notify()
 
 
 # DAG object

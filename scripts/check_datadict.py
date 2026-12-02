@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ตรวจ view dbo.StagingStudent เทียบกับ Data Dictionary — ใช้โค้ดเดียวกับ task validate_datadict
+ตรวจ view dbo.StagingStudent เทียบกับ Data Dictionary — ใช้โค้ดเดียวกับ task validate
 "ไม่ใช้ Airflow" รันจากเครื่องได้เลย และอ่านอย่างเดียว (SELECT) ไม่เขียน DB
 
     uv sync                                 # ต้องมี ODBC Driver 18 for SQL Server ด้วย

@@ -136,9 +136,12 @@ def _apply_exceptions(rules: list[tuple[str, str, str]]) -> list[tuple[str, str,
         any_exc = " OR ".join(f"({where})" for _, where, _ in excs)
         # CASE แทน NOT(...) เพื่อให้แถวที่เงื่อนไขเป็น NULL ยังถูกนับว่าไม่ได้รับยกเว้น
         out.append((col, rule, f"({cond}) AND CASE WHEN {any_exc} THEN 1 ELSE 0 END = 0", "error"))
+        # แถวที่เข้าข้อยกเว้น skip ไม่ถูกนับเป็น warning ด้วย
+        skips = " OR ".join(f"({where})" for _, where, action in excs if action == "skip")
+        not_skipped = f" AND CASE WHEN {skips} THEN 1 ELSE 0 END = 0" if skips else ""
         for name, where, action in excs:
             if action == "warn":
-                out.append((col, f"{rule}_{name}", f"({cond}) AND {where}", "warn"))
+                out.append((col, f"{rule}_{name}", f"({cond}) AND {where}{not_skipped}", "warn"))
     return out
 
 

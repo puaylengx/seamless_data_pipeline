@@ -89,3 +89,11 @@ def get_staging_student_enrollment_conn_id() -> str:
     )
 
 
+
+
+def get_staging_student_datadict_path() -> str:
+    """ไฟล์ Data Dictionary ของ view StagingStudent (ตั้งค่าได้ผ่าน Variable: STAGING_STD_DATADICT_PATH)"""
+    return Variable.get(
+        "STAGING_STD_DATADICT_PATH",
+        default_var="/opt/airflow/dags/data/DataDic_StagingStudent_25_11_2569.xlsx",
+    )

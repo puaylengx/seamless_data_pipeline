@@ -83,6 +83,7 @@ select
         when academicInfo.CreditEarned > 105 then 4
         else 1
     end as class,
+    NULL as programRegistName,
     case
         when std.StudentStatus = 'g'   then 'graduated'
         when std.StudentStatus = 'g1'  then 'graduated_with_first_class_honors'

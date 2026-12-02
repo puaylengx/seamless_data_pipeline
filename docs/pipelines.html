@@ -829,7 +829,7 @@ dags/
               <span class="flow-arrow">→</span>
               <div class="flow-task ft-purple">load</div>
               <span class="flow-arrow">→</span>
-              <div class="flow-task ft-green">validate_datadict</div>
+              <div class="flow-task ft-green">validate</div>
               <span class="flow-arrow">→</span>
               <div class="flow-task ft-gray">notify</div>
             </div>
@@ -872,7 +872,7 @@ dags/
                   </td>
                 </tr>
                 <tr>
-                  <td>validate_datadict</td>
+                  <td>validate</td>
                   <td>dgsi/staging_student/validators/datadict.py</td>
                   <td>
                     ตรวจ view <code>dbo.StagingStudent</code> เทียบกับ Data
@@ -881,7 +881,8 @@ dags/
                     ใช้ไฟล์ <code>.xlsx</code> ล่าสุดใน
                     <code>dags/data/staging_student/data_dict/</code>
                     (ดูวันที่ท้ายชื่อไฟล์ <code>DD_MM_YYYY</code> พ.ศ.)<br />
-                    ไม่ fail เอง — ส่งผลต่อให้ notify
+                    ถ้ามี error หรือตรวจไม่สำเร็จ: ส่งผลให้ notify ทาง XCom
+                    แล้ว task นี้แดง (ไม่ส่งอีเมลแจ้ง failure ซ้ำ)
                   </td>
                 </tr>
                 <tr>
@@ -890,8 +891,8 @@ dags/
                   <td>
                     Email เดียวรวมผลการโหลด + ผลตรวจ datadict — subject:
                     "DGSI : Staging Student" ต่อท้าย ✅ / ❌ / ⚪<br />
-                    ถ้ามี error หรือตรวจไม่สำเร็จ: ส่งอีเมลก่อน แล้วทำให้ task
-                    แดง (ไม่ส่งอีเมลแจ้ง failure ซ้ำ)
+                    trigger rule <code>all_done</code>: ส่งอีเมลแม้ validate
+                    แดง · ถ้า load ล้ม จะ skip (มีอีเมลแจ้ง failure ของ load แล้ว)
                   </td>
                 </tr>
               </tbody>

@@ -34,6 +34,7 @@ docker run --rm --network "$NET" \
   -v "$PWD":/opt/airflow/repo:ro -w /opt/airflow/repo \
   -e MSSQL_TEST_HOST="$DB" -e MSSQL_TEST_PASSWORD="$PW" \
   -e AIRFLOW__CORE__LOAD_EXAMPLES=False \
+  -e AIRFLOW__CORE__DAGS_FOLDER=/opt/airflow/repo/dags \
   -e AIRFLOW_VAR_STUDENT_INFO_DATA_DIR=/tmp/student_information \
   -e PYTHONDONTWRITEBYTECODE=1 \
   --entrypoint bash "$AIRFLOW_IMAGE" -c '

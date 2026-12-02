@@ -438,7 +438,10 @@ cd seamless_data_pipeline</pre>
 ├── plugins/
 ├── .env                     ← Environment variables
 ├── docker-compose.yaml
-└── requirements.txt</pre>
+├── pyproject.toml           ← dependencies (uv) — <code>uv sync</code> สำหรับ test ในเครื่อง
+├── uv.lock
+├── scripts/                 ← check_datadict.py ฯลฯ (รันได้โดยไม่ต้องมี Airflow)
+└── tests/                   ← <code>uv run pytest</code> · tests/run_in_docker.sh</pre>
       </div>
 
       <!-- 4. ENV -->

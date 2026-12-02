@@ -40,7 +40,16 @@ RULE_LABELS = {
     "float": "ไม่ใช่ตัวเลข",
     "datetime": "ไม่ใช่วันเวลา",
     "allowed_values": "ค่าไม่อยู่ในรายการของ datadict",
+    "passport_as_citizen_id": "สัญชาติไทยที่ไม่มีเลขบัตร ใช้เลข Passport แทน",
 }
+
+# กฎที่กำหนดเพิ่มเอง (ไม่ใช่ข้อผิดพลาด) — นับจำนวนแถวไว้แจ้งในอีเมลเป็นหมายเหตุ (severity "info")
+# (column, rule, คอลัมน์ที่ต้องมีใน view, เงื่อนไข SQL)
+NOTES: list[tuple[str, str, tuple[str, ...], str]] = [
+    # query ต้นทางใส่เลข Passport ใน citizenId ให้สัญชาติไทยที่ไม่มีเลขบัตร
+    ("citizenId", "passport_as_citizen_id", ("citizenId", "passportId", "residentType"),
+     "[residentType] = 'resident' AND NULLIF(LTRIM(RTRIM([passportId])), '') IS NOT NULL AND [citizenId] = [passportId]"),
+]
 
 
 def rule_label(rule: str) -> str:
@@ -146,7 +155,7 @@ def _apply_exceptions(rules: list[tuple[str, str, str]]) -> list[tuple[str, str,
 
 
 def validate_against_datadict(engine, schema: str, view: str, spec: list[dict]) -> list[dict]:
-    """คืนรายการที่ไม่ตรง datadict: [{column, rule, bad_rows, severity}] (ว่าง = ผ่าน)"""
+    """คืนรายการที่ไม่ตรง datadict: [{column, rule, bad_rows, severity: error | warn | info}] (ไม่มี error = ผ่าน)"""
     with engine.connect() as conn:
         cols = {
             r[0].lower()
@@ -163,6 +172,7 @@ def validate_against_datadict(engine, schema: str, view: str, spec: list[dict]) 
             for f in spec if f["name"].lower() not in cols
         ]
         rules = [r for r in build_rules(spec) if r[0].lower() in cols]
+        rules += [(c, r, cond, "info") for c, r, need, cond in NOTES if all(n.lower() in cols for n in need)]
         if rules:
             sums = ",\n".join(f"SUM(CASE WHEN {cond} THEN 1 ELSE 0 END)" for _, _, cond, _ in rules)
             counts = conn.execute(text(f"SELECT {sums}\nFROM {_q(schema)}.{_q(view)}")).fetchone()

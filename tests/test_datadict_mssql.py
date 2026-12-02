@@ -16,12 +16,12 @@ pytestmark = pytest.mark.skipif(not os.getenv("MSSQL_TEST_HOST"), reason="ไม
 
 COLUMNS = [
     "studentCode", "lastNameTh", "lastNameEn", "residentType", "programCode", "programName",
-    "studentStatusName", "birthdate", "citizenId", "admitYear", "numberOfSiblings", "dateGraduation", "timestamp",
+    "studentStatusName", "birthdate", "citizenId", "passportId", "admitYear", "numberOfSiblings", "dateGraduation", "timestamp",
 ]
 VALID = {
     "studentCode": "6000001", "lastNameTh": "ใจดี", "lastNameEn": "Jaidee", "residentType": "resident",
     "programCode": "ICBE-001-B", "programName": "Business Economics 2008", "studentStatusName": "studying",
-    "birthdate": "2545/03/21", "citizenId": "3100900471234", "admitYear": "2019", "numberOfSiblings": "2",
+    "birthdate": "2545/03/21", "citizenId": "3100900471234", "passportId": None, "admitYear": "2019", "numberOfSiblings": "2",
     "dateGraduation": None, "timestamp": "2026-12-02 10:00:00",
 }
 ROWS = [
@@ -39,6 +39,8 @@ ROWS = [
     {"studentCode": "12345678901"},                                           # error: ยาวเกิน 10
     {"dateGraduation": "2025-08-02"},                                         # ผ่าน (รูปแบบถูก)
     {"lastNameTh": "สมชาย", "lastNameEn": "Somchai", "studentCode": "5400001"},  # ผ่าน
+    {"citizenId": "AA1234567", "passportId": "AA1234567"},                     # info: คนไทยใช้ Passport แทน
+    {"residentType": "non-resident", "citizenId": "BB7654321", "passportId": "BB7654321"},  # ไม่นับ: ไม่ใช่คนไทย
 ]
 EXPECTED = {
     ("missing_column", "programRegistName", "error"): None,
@@ -54,6 +56,7 @@ EXPECTED = {
     ("float", "numberOfSiblings", "error"): 1,
     ("datetime", "timestamp", "error"): 1,
     ("max_length_10", "studentCode", "error"): 1,
+    ("passport_as_citizen_id", "citizenId", "info"): 1,
 }
 
 

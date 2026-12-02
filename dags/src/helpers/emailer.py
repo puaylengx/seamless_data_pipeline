@@ -178,7 +178,12 @@ def _validation_html(v: dict) -> str:
         )
         return f'<tr><td style="padding:8px 24px 0 24px;">{head}{body}</td></tr>'
 
-    issues = sorted(v.get("issues", []), key=lambda i: (i.get("severity") != "error", i.get("column", ""), i.get("rule", "")))
+    # info = กฎที่กำหนดเพิ่มเอง แสดงแยกเป็นหมายเหตุ ไม่นับเป็น error/warning
+    notes = [i for i in v.get("issues", []) if i.get("severity") == "info"]
+    issues = sorted(
+        (i for i in v.get("issues", []) if i.get("severity") != "info"),
+        key=lambda i: (i.get("severity") != "error", i.get("column", ""), i.get("rule", "")),
+    )
     errors = sum(1 for i in issues if i.get("severity") == "error")
     warns = len(issues) - errors
 
@@ -220,7 +225,17 @@ def _validation_html(v: dict) -> str:
         f'<tbody style="font-size:13px;">{rows}</tbody></table>'
         '<div style="color:#6c757d; font-size:12px; margin-top:6px;">* ข้อมูลโหลดเข้าตารางแล้วตามปกติ · รายละเอียดอยู่ใน log ของ task validate_datadict</div>'
     )
-    return f'<tr><td style="padding:8px 24px 0 24px;">{head}{summary}{table}</td></tr>'
+    note_html = "" if not notes else (
+        '<div style="background:#e7f1ff; border:1px solid #cfe2ff; border-radius:10px; padding:10px 14px; margin-top:12px; color:#084298; font-size:13px;">'
+        '<div style="font-weight:700; margin-bottom:4px;">ℹ️ หมายเหตุ: กฎที่กำหนดเพิ่ม</div>'
+        + "".join(
+            f'<div>{esc(str(n.get("column", "")))} — {esc(str(n.get("label") or n.get("rule", "")))}: '
+            f'<strong>{int(n.get("bad_rows") or 0):,}</strong> แถว</div>'
+            for n in notes
+        )
+        + "</div>"
+    )
+    return f'<tr><td style="padding:8px 24px 0 24px;">{head}{summary}{table}{note_html}</td></tr>'
 
 
 def send_summary_email(

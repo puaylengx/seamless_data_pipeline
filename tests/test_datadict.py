@@ -20,7 +20,7 @@ def test_load_datadict_reads_fields(datadict_file):
     spec = {f["name"]: f for f in load_datadict(datadict_file)}
 
     assert "ชื่อรายการ" not in spec  # ข้ามหัวตารางภาษาไทยแถวที่ 2
-    assert len(spec) == 13
+    assert len(spec) == 14
     assert spec["studentCode"]["required"] and not spec["residentType"]["required"]
     assert not spec["dateGraduation"]["required"]  # Conditional ไม่ใช่ Yes
     assert spec["studentStatusName"]["allowed"] == ["studying", "graduated"]
@@ -65,6 +65,7 @@ def test_latest_datadict_empty_folder(tmp_path):
         ("max_length_10", "ยาวเกิน 10 ตัวอักษร"),
         ("format_yyyy/MM/dd", "รูปแบบไม่ใช่ yyyy/MM/dd"),
         ("missing_column", "ไม่มีคอลัมน์ใน view"),
+        ("passport_as_citizen_id", "สัญชาติไทยที่ไม่มีเลขบัตร ใช้เลข Passport แทน"),
     ],
 )
 def test_rule_label(rule, label):

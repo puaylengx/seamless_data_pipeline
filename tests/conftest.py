@@ -25,6 +25,7 @@ FIELDS = [
     ("studentStatusName", "VARCHAR(50)", "สถานภาพ\n- studying\n- graduated", "Yes", "graduated"),
     ("birthdate", "VARCHAR(20)", "วันเกิด", "Yes", "2531/01/23"),
     ("citizenId", "VARCHAR(13)", "เลขบัตร", "Yes", "3100900471234"),
+    ("passportId", "VARCHAR(20)", "เลข Passport", "Conditional", "AA1234567"),
     ("admitYear", "INT", "ปีที่เข้า", "Yes", 2007),
     ("numberOfSiblings", "float", "จำนวนพี่น้อง", "No", 2),
     ("dateGraduation", "VARCHAR(50)", "วันที่จบ", "Conditional", "2550-08-02"),

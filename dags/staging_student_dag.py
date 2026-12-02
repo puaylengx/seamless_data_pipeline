@@ -289,7 +289,7 @@ def staging_student_etl():
 
         for i in issues:
             i["label"] = rule_label(i["rule"])
-            icon = "❌" if i["severity"] == "error" else "⚠️"
+            icon = {"error": "❌", "warn": "⚠️", "info": "ℹ️"}[i["severity"]]
             logger.warning("%s datadict: %s %s bad_rows=%s", icon, i["column"], i["rule"], i["bad_rows"])
         write_audit_line({"type": "datadict_check", "view": view, "file": str(datadict_file), "issues": issues})
 

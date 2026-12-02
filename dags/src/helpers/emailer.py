@@ -136,8 +136,98 @@ def _send_html(subject: str, body: str, email_cfg: EmailConfig):
                 logger.exception("❌ ส่งอีเมลไม่สำเร็จหลัง retry 3 ครั้ง")
 
 
+def _validation_subject(v: dict) -> str:
+    if v.get("status") == "error":
+        return " · ⚪ datadict ตรวจไม่สำเร็จ"
+    errors = sum(1 for i in v.get("issues", []) if i.get("severity") == "error")
+    return f" · ❌ datadict ไม่ผ่าน {errors} รายการ" if errors else " · ✅ datadict ผ่าน"
+
+
+def _validation_badge(v: dict) -> str:
+    if v.get("status") == "error":
+        bg, txt = "#6c757d", "ตรวจไม่สำเร็จ"
+    elif any(i.get("severity") == "error" for i in v.get("issues", [])):
+        bg, txt = "#dc3545", "ไม่ผ่าน"
+    else:
+        bg, txt = "#198754", "ผ่าน"
+    return (
+        f'<span style="display:inline-block; margin-left:6px; background:{bg}; color:#fff; font-size:12px; '
+        f'font-weight:700; padding:6px 10px; border-radius:999px;">DATADICT: {txt}</span>'
+    )
+
+
+def _validation_html(v: dict) -> str:
+    """ส่วนผลตรวจ Data Dictionary (issues: [{column, rule, label, bad_rows, severity}])"""
+    esc = _html.escape
+    meta = " · ".join(
+        x for x in (
+            f"view {v['view']}" if v.get("view") else "",
+            f"{v['fields']} ฟิลด์" if v.get("fields") else "",
+            f"{v['rules']} กฎ" if v.get("rules") else "",
+            f"ไฟล์ {v['file']}" if v.get("file") else "",
+        ) if x
+    )
+    head = (
+        '<div style="font-weight:700; margin-bottom:8px;">🔎 ตรวจสอบกับ Data Dictionary '
+        f'<span style="font-weight:400; color:#6c757d; font-size:12px;">({esc(meta)})</span></div>'
+    )
+    if v.get("status") == "error":
+        body = (
+            '<div style="background:#f1f3f5; border:1px solid #dee2e6; border-radius:10px; padding:12px 14px; color:#495057;">'
+            f'⚪ ตรวจไม่สำเร็จ: {esc(str(v.get("message") or "-"))}</div>'
+        )
+        return f'<tr><td style="padding:8px 24px 0 24px;">{head}{body}</td></tr>'
+
+    issues = sorted(v.get("issues", []), key=lambda i: (i.get("severity") != "error", i.get("column", ""), i.get("rule", "")))
+    errors = sum(1 for i in issues if i.get("severity") == "error")
+    warns = len(issues) - errors
+
+    if errors:
+        summary = (
+            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
+            '<td style="background:#fdecee; border:1px solid #f5c2c7; border-radius:10px; padding:10px 14px; width:50%;">'
+            f'<span style="font-size:12px; color:#a52834;">❌ ERROR (ต้องแก้)</span> <span style="font-size:20px; font-weight:800; margin-left:6px;">{errors}</span></td>'
+            '<td width="12"></td>'
+            '<td style="background:#fff8e6; border:1px solid #ffedc2; border-radius:10px; padding:10px 14px; width:50%;">'
+            f'<span style="font-size:12px; color:#a36316;">⚠️ WARNING (ข้อยกเว้นที่ตกลงไว้)</span> <span style="font-size:20px; font-weight:800; margin-left:6px;">{warns}</span></td>'
+            '</tr></table>'
+        )
+    else:
+        note = f" (warning {warns} รายการ — ดูตาราง)" if warns else ""
+        summary = (
+            '<div style="background:#f0fff5; border:1px solid #d7f5e1; border-radius:10px; padding:12px 14px; color:#2f7a47; font-weight:600;">'
+            f'✅ ตรงตาม Data Dictionary ทุกข้อ{note}</div>'
+        )
+
+    rows = ""
+    for i in issues:
+        is_err = i.get("severity") == "error"
+        n = i.get("bad_rows")
+        td = 'style="padding:8px 12px; border-bottom:1px solid #eee;'
+        rows += (
+            "<tr>"
+            f'<td {td} color:{"#dc3545; font-weight:700" if is_err else "#a36316"};">{"❌ error" if is_err else "⚠️ warning"}</td>'
+            f'<td {td}">{esc(str(i.get("column", "")))}</td>'
+            f'<td {td}">{esc(str(i.get("label") or i.get("rule", "")))}</td>'
+            f'<td align="right" {td}{" font-weight:700;" if is_err else ""}">{"-" if n is None else f"{n:,}"}</td>'
+            "</tr>"
+        )
+    th = 'style="padding:8px 12px; font-size:12px; color:#495057; border-bottom:1px solid #e9ecef;"'
+    table = "" if not rows else (
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse; border:1px solid #e9ecef; margin-top:12px;">'
+        f'<thead><tr style="background:#f8f9fa;"><th align="left" {th}>ระดับ</th><th align="left" {th}>คอลัมน์</th>'
+        f'<th align="left" {th}>กฎ</th><th align="right" {th}>แถว</th></tr></thead>'
+        f'<tbody style="font-size:13px;">{rows}</tbody></table>'
+        '<div style="color:#6c757d; font-size:12px; margin-top:6px;">* ข้อมูลโหลดเข้าตารางแล้วตามปกติ · รายละเอียดอยู่ใน log ของ task validate_datadict</div>'
+    )
+    return f'<tr><td style="padding:8px 24px 0 24px;">{head}{summary}{table}</td></tr>'
+
+
 def send_summary_email(
-    result: dict, email_cfg: EmailConfig, updated_rows_sample: list | None = None
+    result: dict,
+    email_cfg: EmailConfig,
+    updated_rows_sample: list | None = None,
+    validation: dict | None = None,
 ):
     # ใช้ env เดิม
     if not email_cfg.is_ready():
@@ -149,6 +239,8 @@ def send_summary_email(
     pipeline_name = result.get("subject", "Pipeline")
     run_date = result.get("run_date", "")
     subject = f"📊 สรุป {pipeline_name} — {run_date}"
+    if validation:
+        subject += _validation_subject(validation)
 
     # subject    = f"📊 สรุป {result.get('subject')} — {result.get('run_date')}"
     inserted = int(result.get("inserted", 0) or 0)
@@ -250,8 +342,9 @@ def send_summary_email(
               <tr>
                 <td style="padding:16px 24px 0 24px;">
                   <span style="display:inline-block; background:{status_bg}; color:#fff; font-size:12px; font-weight:700; letter-spacing:.3px; padding:6px 10px; border-radius:999px; text-transform:uppercase;">
-                    {_html.escape(status_txt or 'N/A')}
+                    {"LOAD: " if validation else ""}{_html.escape(status_txt or 'N/A')}
                   </span>
+                  {_validation_badge(validation) if validation else ""}
                   <span style="display:inline-block; margin-left:12px; color:#6c757d; font-size:12px;">
                     ตาราง: <strong style="color:#212529;">{_html.escape(str(table or 'N/A'))}</strong>
                   </span>
@@ -287,8 +380,10 @@ def send_summary_email(
                 </td>
               </tr>
 
+              {_validation_html(validation) if validation else ""}
+
               <tr>
-                <td style="padding:4px 24px 0 24px;">
+                <td style="padding:{"16px" if validation else "4px"} 24px 0 24px;">
                   <table role="presentation" cellpadding="0" cellspacing="0">
                     <tr>
                       <td>

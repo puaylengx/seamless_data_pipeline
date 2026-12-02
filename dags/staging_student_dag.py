@@ -16,7 +16,13 @@ from airflow.hooks.base import BaseHook
 # ------------------------------------------------------------------
 # Project config / helpers
 # ------------------------------------------------------------------
-from src.config import DATA_DIR, get_conn, get_job_config_staging, get_staging_student_enrollment_conn_id
+from src.config import (
+    DATA_DIR,
+    get_conn,
+    get_job_config_staging,
+    get_staging_student_datadict_path,
+    get_staging_student_enrollment_conn_id,
+)
 from src.helpers.audit import write_audit_line
 from src.helpers.emailer import load_email_config_from_env, send_summary_email, task_failure_alert
 
@@ -39,6 +45,10 @@ from src.dgsi.staging_student.loaders.staging_student_sql import (
     ensure_target_columns,
     merge_all_in_batches,
     drop_temp_table,
+)
+from src.dgsi.staging_student.validators.datadict import (
+    load_datadict,
+    validate_against_datadict,
 )
 
 logger = logging.getLogger("airflow.task")
@@ -258,6 +268,25 @@ def staging_student_etl():
         }
 
     # ------------------------------------------------------------
+    # validate: view ที่ผู้ใช้อ่าน ต้องตรงกับ Data Dictionary
+    # ------------------------------------------------------------
+    @task(retries=0)
+    def validate_datadict(load_result: dict) -> dict:
+        spec = load_datadict(get_staging_student_datadict_path())
+        engine = build_engine_from_airflow_conn(get_conn("mssql_data_op"))
+        issues = validate_against_datadict(engine, "dbo", "StagingStudent", spec)
+
+        for i in issues:
+            logger.warning("❌ datadict: %s %s bad_rows=%s", i["column"], i["rule"], i["bad_rows"])
+        write_audit_line({"type": "datadict_check", "view": "dbo.StagingStudent", "issues": issues})
+
+        if issues:
+            # fail เพื่อให้ task_failure_alert ส่งอีเมล; ข้อมูลโหลดเสร็จแล้ว ไม่ย้อนกลับ
+            raise AirflowFailException(f"dbo.StagingStudent ไม่ตรง datadict {len(issues)} รายการ (ดู log)")
+        logger.info("✅ dbo.StagingStudent ตรง datadict (%s ฟิลด์)", len(spec))
+        return {"fields": len(spec), "issues": 0}
+
+    # ------------------------------------------------------------
     # notify
     # ------------------------------------------------------------
     @task(retries=0)
@@ -275,6 +304,7 @@ def staging_student_etl():
     clean = transform_file(raw)
     result = load(clean["path"], clean, start_ts)
     notify(result)
+    validate_datadict(result)
 
 
 # DAG object

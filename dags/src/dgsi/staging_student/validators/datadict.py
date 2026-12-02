@@ -2,23 +2,74 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
 from sqlalchemy import text
 
 DATE_EXAMPLE = re.compile(r"^\d{4}([/-])\d{2}\1\d{2}$")
+# วันที่ท้ายชื่อไฟล์ DD_MM_YYYY(พ.ศ.) เช่น DataDic_StagingStudent_25_11_2569.xlsx
+FILE_DATE = re.compile(r"_(\d{1,2})_(\d{1,2})_(\d{4})$")
 
-# ข้อยกเว้นที่ตกลงแล้ว: (column, rule) -> (เงื่อนไข SQL ของแถวที่ยกเว้น, "warn" = แจ้งแต่ไม่ fail | "skip" = ไม่นับ)
-EXCEPTIONS: dict[tuple[str, str], tuple[str, str]] = {
+# ข้อยกเว้นที่ตกลงแล้ว: (column, rule) -> [(ชื่อ, เงื่อนไข SQL ของแถวที่ยกเว้น, "warn" = แจ้งแต่ไม่ fail | "skip" = ไม่นับ)]
+EXCEPTIONS: dict[tuple[str, str], list[tuple[str, str, str]]] = {
     # ต่างชาติที่มีชื่ออย่างเดียว
-    ("lastNameTh", "required"): ("[residentType] = 'non-resident'", "warn"),
-    ("lastNameEn", "required"): ("[residentType] = 'non-resident'", "warn"),
+    ("lastNameTh", "required"): [("non_resident", "[residentType] = 'non-resident'", "warn")],
+    ("lastNameEn", "required"): [("non_resident", "[residentType] = 'non-resident'", "warn")],
     # datadict: นักศึกษาแลกเปลี่ยนขาเข้า (programName = Inbound) ไม่มี programCode
-    ("programCode", "required"): ("[programName] = 'Inbound'", "skip"),
-    # คนไทยรุ่น 50-56 ระบบเก่าไม่ได้เก็บเลขบัตร; รุ่นหลังจากนี้ต้องมี
-    ("citizenId", "required"): ("[residentType] = 'resident' AND LEFT([studentCode], 2) BETWEEN '50' AND '56'", "skip"),
+    ("programCode", "required"): [
+        ("inbound", "[programName] = 'Inbound'", "skip"),
+        # รุ่น 50-56 ที่ยังอยู่ในหลักสูตรเก่า (Deprecated) ไม่มีรหัสหลักสูตร
+        ("cohort_50_56", "LEFT([studentCode], 2) BETWEEN '50' AND '56'", "warn"),
+    ],
+    ("citizenId", "required"): [
+        # คนไทยรุ่น 50-56 ระบบเก่าไม่ได้เก็บเลขบัตร; รุ่นหลังจากนี้ต้องมี
+        ("thai_50_56", "[residentType] = 'resident' AND LEFT([studentCode], 2) BETWEEN '50' AND '56'", "skip"),
+        # ต่างชาติยังไม่มี G-Code ในระบบต้นทาง
+        ("non_resident", "[residentType] = 'non-resident'", "warn"),
+    ],
 }
+
+# ชื่อภาษาไทยสำหรับอีเมล
+EXCEPTION_LABELS = {"non_resident": "ต่างชาติ", "cohort_50_56": "รุ่น 50–56", "thai_50_56": "คนไทยรุ่น 50–56", "inbound": "Inbound"}
+RULE_LABELS = {
+    "missing_column": "ไม่มีคอลัมน์ใน view",
+    "required": "ต้องมีค่า",
+    "int": "ไม่ใช่จำนวนเต็ม",
+    "float": "ไม่ใช่ตัวเลข",
+    "datetime": "ไม่ใช่วันเวลา",
+    "allowed_values": "ค่าไม่อยู่ในรายการของ datadict",
+}
+
+
+def rule_label(rule: str) -> str:
+    if rule in RULE_LABELS:
+        return RULE_LABELS[rule]
+    if rule.startswith("max_length_"):
+        return f"ยาวเกิน {rule.rsplit('_', 1)[1]} ตัวอักษร"
+    if rule.startswith("format_"):
+        return f"รูปแบบไม่ใช่ {rule[len('format_'):]}"
+    base, _, exc = rule.partition("_")
+    if base in RULE_LABELS and exc:
+        return f"{RULE_LABELS[base]} · ยกเว้น: {EXCEPTION_LABELS.get(exc, exc)}"
+    return rule
+
+
+def _file_date(p: Path) -> date:
+    m = FILE_DATE.search(p.stem)
+    if m:
+        d, mth, y = map(int, m.groups())
+        return date(y - 543 if y > 2400 else y, mth, d)
+    return date.fromtimestamp(p.stat().st_mtime)
+
+
+def latest_datadict(folder: str | Path) -> Path:
+    """ไฟล์ .xlsx ล่าสุดในโฟลเดอร์: ดูวันที่ท้ายชื่อไฟล์ ถ้าไม่มีใช้วันที่แก้ไขไฟล์"""
+    files = [p for p in Path(folder).glob("*.xlsx") if not p.name.startswith("~$")]
+    if not files:
+        raise FileNotFoundError(f"ไม่พบไฟล์ .xlsx ใน {folder}")
+    return max(files, key=lambda p: (_file_date(p), p.stat().st_mtime))
 
 
 def load_datadict(path: str | Path) -> list[dict]:
@@ -78,15 +129,16 @@ def build_rules(spec: list[dict]) -> list[tuple[str, str, str, str]]:
 def _apply_exceptions(rules: list[tuple[str, str, str]]) -> list[tuple[str, str, str, str]]:
     out = []
     for col, rule, cond in rules:
-        exc = EXCEPTIONS.get((col, rule))
-        if not exc:
+        excs = EXCEPTIONS.get((col, rule), [])
+        if not excs:
             out.append((col, rule, cond, "error"))
             continue
-        where, action = exc
+        any_exc = " OR ".join(f"({where})" for _, where, _ in excs)
         # CASE แทน NOT(...) เพื่อให้แถวที่เงื่อนไขเป็น NULL ยังถูกนับว่าไม่ได้รับยกเว้น
-        out.append((col, rule, f"({cond}) AND CASE WHEN {where} THEN 1 ELSE 0 END = 0", "error"))
-        if action == "warn":
-            out.append((col, rule + "_excepted", f"({cond}) AND {where}", "warn"))
+        out.append((col, rule, f"({cond}) AND CASE WHEN {any_exc} THEN 1 ELSE 0 END = 0", "error"))
+        for name, where, action in excs:
+            if action == "warn":
+                out.append((col, f"{rule}_{name}", f"({cond}) AND {where}", "warn"))
     return out
 
 

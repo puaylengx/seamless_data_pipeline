@@ -235,7 +235,35 @@ def _validation_html(v: dict) -> str:
         )
         + "</div>"
     )
-    return f'<tr><td style="padding:8px 24px 0 24px;">{head}{summary}{table}{note_html}</td></tr>'
+    detail_rows = ""
+    for i in issues:
+        samples = i.get("samples") or []
+        if i.get("severity") != "error" or not samples:
+            continue
+        total = i.get("bad_rows") or len(samples)
+        more = (
+            f'<tr><td colspan="4" style="padding:6px 12px; border-bottom:1px solid #eee; color:#6c757d; font-size:12px;">'
+            f"… แสดง {len(samples):,} จาก {total:,} รายการ</td></tr>"
+        ) if total > len(samples) else ""
+        for x in samples:
+            detail_rows += (
+                "<tr>"
+                f'<td style="padding:6px 12px; border-bottom:1px solid #eee; white-space:nowrap;">{esc(str(x.get("studentCode", "")))}</td>'
+                f'<td style="padding:6px 12px; border-bottom:1px solid #eee;">{esc(str(i.get("column", "")))}</td>'
+                f'<td style="padding:6px 12px; border-bottom:1px solid #eee;">{esc(str(i.get("label") or i.get("rule", "")))}</td>'
+                f'<td style="padding:6px 12px; border-bottom:1px solid #eee; color:#dc3545;">{esc(str(x.get("value", "")))}</td>'
+                "</tr>"
+            )
+        detail_rows += more
+    details = "" if not detail_rows else (
+        '<div style="font-weight:700; margin:16px 0 8px;">🔍 รายละเอียดที่ไม่ผ่าน '
+        '<span style="font-weight:400; color:#6c757d; font-size:12px;">(สูงสุด 20 รายการต่อกฎ)</span></div>'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse; border:1px solid #f5c2c7;">'
+        f'<thead><tr style="background:#fdecee;"><th align="left" {th}>studentCode</th><th align="left" {th}>คอลัมน์</th>'
+        f'<th align="left" {th}>ไม่ผ่านกฎ</th><th align="left" {th}>ค่าที่พบ</th></tr></thead>'
+        f'<tbody style="font-size:13px;">{detail_rows}</tbody></table>'
+    )
+    return f'<tr><td style="padding:8px 24px 0 24px;">{head}{summary}{table}{details}{note_html}</td></tr>'
 
 
 def send_summary_email(

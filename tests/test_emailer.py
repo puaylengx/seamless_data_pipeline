@@ -85,6 +85,25 @@ def test_notes_shown_separately_and_not_counted(sent):
     assert "warning" not in body  # ไม่นับเป็น warning และไม่อยู่ในตาราง
 
 
+def test_failure_details_listed(sent):
+    err = issue("citizenId", "required", 45, "error", "ต้องมีค่า")
+    err["samples"] = [{"studentCode": "6100001", "value": "(ว่าง)"}, {"studentCode": "6200001", "value": "(ว่าง)"}]
+    warn = issue("lastNameEn", "required_non_resident", 102, "warn")
+    warn["samples"] = [{"studentCode": "WARNONLY", "value": "x"}]  # warning ไม่แสดงรายละเอียด
+    emailer.send_summary_email(RESULT, Cfg(), [], validation={**BASE, "status": "failed", "issues": [err, warn]})
+    _, body = sent[0]
+
+    assert "🔍 รายละเอียดที่ไม่ผ่าน" in body
+    assert "6100001" in body and "6200001" in body and "WARNONLY" not in body
+    assert "แสดง 2 จาก 45 รายการ" in body
+
+
+def test_no_details_when_passed(sent):
+    v = {**BASE, "status": "ok", "issues": [issue("lastNameEn", "required_non_resident", 102, "warn")]}
+    emailer.send_summary_email(RESULT, Cfg(), [], validation=v)
+    assert "รายละเอียดที่ไม่ผ่าน" not in sent[0][1]
+
+
 def test_values_are_escaped(sent):
     v = {**BASE, "status": "failed", "issues": [issue("<b>x</b>", "required", 1, "error", "<script>")]}
     emailer.send_summary_email(RESULT, Cfg(), [], validation=v)

@@ -829,6 +829,8 @@ dags/
               <span class="flow-arrow">→</span>
               <div class="flow-task ft-purple">load</div>
               <span class="flow-arrow">→</span>
+              <div class="flow-task ft-green">validate_datadict</div>
+              <span class="flow-arrow">→</span>
               <div class="flow-task ft-gray">notify</div>
             </div>
 
@@ -870,9 +872,27 @@ dags/
                   </td>
                 </tr>
                 <tr>
+                  <td>validate_datadict</td>
+                  <td>dgsi/staging_student/validators/datadict.py</td>
+                  <td>
+                    ตรวจ view <code>dbo.StagingStudent</code> เทียบกับ Data
+                    Dictionary: คอลัมน์ครบ, Required, ขนาด VARCHAR, ชนิด
+                    INT/float/DATETIME, ค่าที่อนุญาต, รูปแบบวันที่<br />
+                    ใช้ไฟล์ <code>.xlsx</code> ล่าสุดใน
+                    <code>dags/data/staging_student/data_dict/</code>
+                    (ดูวันที่ท้ายชื่อไฟล์ <code>DD_MM_YYYY</code> พ.ศ.)<br />
+                    ไม่ fail เอง — ส่งผลต่อให้ notify
+                  </td>
+                </tr>
+                <tr>
                   <td>notify</td>
                   <td>helpers/emailer.py</td>
-                  <td>Email สรุปผล — subject: "DGSI : Staging Student"</td>
+                  <td>
+                    Email เดียวรวมผลการโหลด + ผลตรวจ datadict — subject:
+                    "DGSI : Staging Student" ต่อท้าย ✅ / ❌ / ⚪<br />
+                    ถ้ามี error หรือตรวจไม่สำเร็จ: ส่งอีเมลก่อน แล้วทำให้ task
+                    แดง (ไม่ส่งอีเมลแจ้ง failure ซ้ำ)
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -880,9 +900,12 @@ dags/
             <div class="callout tip">
               <span class="callout-icon">✅</span>
               <div>
-                Pipeline นี้ไม่มี separate validate task — validation embed ใน
-                transform โดย <code>transform_staging_student()</code> return
-                <code>metrics</code> พร้อมกัน
+                ข้อยกเว้นที่ตกลงแล้วอยู่ที่ <code>EXCEPTIONS</code> ใน
+                <code>validators/datadict.py</code> — <code>warn</code> =
+                แจ้งในอีเมลแต่ไม่ทำให้แดง, <code>skip</code> = ไม่นับ<br />
+                Variable: <code>STAGING_STD_DATADICT_DIR</code> (default
+                <code>/opt/airflow/dags/data/staging_student/data_dict</code>)
+                · ไฟล์ <code>.xlsx</code> ไม่อยู่ใน git ต้องคัดลอกขึ้น server เอง
               </div>
             </div>
 
@@ -893,7 +916,10 @@ dags/
 └── src/dgsi/staging_student/
     ├── extractors/staging_student_sql_server.py
     ├── transformers/staging_student.py
-    └── loaders/staging_student_sql.py</pre
+    ├── loaders/staging_student_sql.py
+    └── validators/datadict.py
+dags/data/staging_student/data_dict/   ← ไฟล์ Data Dictionary (.xlsx)
+tests/                                 ← pytest tests · tests/run_in_docker.sh</pre
             >
 
             <h3 class="sub">Connections</h3>
@@ -1291,6 +1317,13 @@ dags/
                 <tr>
                   <td>updated_samples</td>
                   <td>ตัวอย่าง key ที่ถูก update สูงสุด 10 รายการ</td>
+                </tr>
+                <tr>
+                  <td>validation (ไม่บังคับ)</td>
+                  <td>
+                    ผลตรวจ Data Dictionary — ตอนนี้ใช้เฉพาะ Staging Student;
+                    pipeline อื่นไม่ส่ง อีเมลจึงเหมือนเดิม
+                  </td>
                 </tr>
               </tbody>
             </table>

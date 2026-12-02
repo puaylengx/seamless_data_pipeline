@@ -25,9 +25,21 @@ config/secrets/muic-data-prod.json
 # Intermediate data files
 /dags/data/*
 !/dags/data/.gitkeep
+# โฟลเดอร์ Data Dictionary: เก็บโครงไว้ใน git แต่ไม่เก็บไฟล์ .xlsx (คัดลอกขึ้น server เอง)
+!/dags/data/staging_student/
+/dags/data/staging_student/*
+!/dags/data/staging_student/data_dict/
+/dags/data/staging_student/data_dict/*
+!/dags/data/staging_student/data_dict/.gitkeep
 
 # plugins folder (ว่างไว้รอ)
 plugins/*
 !plugins/.gitkeep
 
 code/data
+
+# test
+.pytest_cache/
+
+# ไฟล์ชั่วคราวของ Playwright MCP
+.playwright-mcp/

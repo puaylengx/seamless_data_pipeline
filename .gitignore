@@ -43,3 +43,6 @@ code/data
 
 # ไฟล์ชั่วคราวของ Playwright MCP
 .playwright-mcp/
+
+# ตั้งค่า editor ส่วนตัว
+.vscode/

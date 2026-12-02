@@ -40,7 +40,8 @@ select
         when 'ra'  then 're_admission'
     else 'Others' end as studentStatusName,
     FORMAT(std.BirthDate, 'yyyy/MM/dd', 'th-TH') as birthdate,
-    std.Email as email,
+    -- ใช้ช่องแรกที่มีค่า: Email -> Email2 -> PersonalEmail
+    COALESCE(NULLIF(TRIM(std.Email), ''), NULLIF(TRIM(std.Email2), ''), NULLIF(TRIM(std.PersonalEmail), '')) as email,
     nationality.NameEn as nationalityName,
     NULL as religionName,
     NULL as bloodTypeName,

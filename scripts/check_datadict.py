@@ -28,6 +28,7 @@ sys.path.insert(0, str(REPO_ROOT / "dags"))
 
 from src.dgsi.staging_student.extractors.staging_student_sql_server import build_engine_from_airflow_conn  # noqa: E402
 from src.dgsi.staging_student.validators.datadict import (  # noqa: E402
+    NOTES,
     build_rules,
     latest_datadict,
     load_datadict,
@@ -53,7 +54,7 @@ def load_env_file(path: Path) -> None:
 def build_sql(spec: list[dict], schema: str, view: str) -> str:
     vals = ",\n    ".join(
         f"(N'{c}', N'{rule_label(r)}', '{sev}', CASE WHEN {cond} THEN 1 ELSE 0 END)"
-        for c, r, cond, sev in build_rules(spec)
+        for c, r, cond, sev in build_rules(spec) + [(c, r, cond, "info") for c, r, _, cond in NOTES]
     )
     names = ", ".join(f"(N'{f['name']}')" for f in spec)
     return f"""-- 1) คอลัมน์ที่ datadict มีแต่ view ไม่มี (ต้องได้ 0 แถว ก่อนรันข้อ 2)
@@ -62,7 +63,7 @@ FROM (VALUES {names}) d(name)
 WHERE NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS c
                   WHERE c.TABLE_SCHEMA = '{schema}' AND c.TABLE_NAME = '{view}' AND c.COLUMN_NAME = d.name);
 
--- 2) แถวที่ผิดกฎ (ไม่มีแถว severity = error = ผ่าน)
+-- 2) แถวที่ผิดกฎ (ไม่มีแถว severity = error = ผ่าน; info = หมายเหตุกฎที่กำหนดเพิ่ม)
 SELECT v.severity, v.col, v.rule_name, SUM(v.bad) AS bad_rows
 FROM [{schema}].[{view}] s
 CROSS APPLY (VALUES
@@ -104,10 +105,12 @@ def main() -> int:
     issues = validate_against_datadict(engine, args.schema, args.view, spec)
 
     errors = [i for i in issues if i["severity"] == "error"]
+    warns = [i for i in issues if i["severity"] == "warn"]
     print(f"📘 datadict: {path.name} ({len(spec)} ฟิลด์, {len(build_rules(spec))} กฎ)")
-    print(f"🔎 {args.schema}.{args.view}: ❌ error {len(errors)} · ⚠️ warning {len(issues) - len(errors)}\n")
-    for i in sorted(issues, key=lambda i: (i["severity"] != "error", i["column"], i["rule"])):
-        icon = "❌" if i["severity"] == "error" else "⚠️ "
+    print(f"🔎 {args.schema}.{args.view}: ❌ error {len(errors)} · ⚠️ warning {len(warns)}\n")
+    order = {"error": 0, "warn": 1, "info": 2}
+    for i in sorted(issues, key=lambda i: (order[i["severity"]], i["column"], i["rule"])):
+        icon = {"error": "❌", "warn": "⚠️ ", "info": "ℹ️ "}[i["severity"]]
         n = "-" if i["bad_rows"] is None else f"{i['bad_rows']:,}"
         print(f"  {icon} {i['column']:<22} {rule_label(i['rule']):<40} {n:>8}")
     print("\n✅ ผ่าน" if not errors else "\n❌ ไม่ผ่าน — ต้องแก้ข้อมูลหรือเพิ่มข้อยกเว้นก่อนขึ้นจริง")

@@ -903,6 +903,9 @@ dags/
                 ข้อยกเว้นที่ตกลงแล้วอยู่ที่ <code>EXCEPTIONS</code> ใน
                 <code>validators/datadict.py</code> — <code>warn</code> =
                 แจ้งในอีเมลแต่ไม่ทำให้แดง, <code>skip</code> = ไม่นับ<br />
+                <code>citizenId</code>: สัญชาติไทยที่ไม่มีเลขบัตรแต่มี Passport ใช้เลข
+                Passport แทน (ใน query ต้นทาง) — จำนวนแถวแสดงเป็น ℹ️ หมายเหตุในอีเมล
+                (<code>NOTES</code> ใน <code>validators/datadict.py</code>)<br />
                 Variable: <code>STAGING_STD_DATADICT_DIR</code> (default
                 <code>/opt/airflow/dags/data/staging_student/data_dict</code>)
                 · ไฟล์ <code>.xlsx</code> ไม่อยู่ใน git ต้องคัดลอกขึ้น server เอง

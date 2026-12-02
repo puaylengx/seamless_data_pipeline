@@ -72,6 +72,19 @@ def test_other_pipelines_unchanged(sent):
     assert "DATADICT" not in body and "LOAD:" not in body and "Data Dictionary" not in body
 
 
+def test_notes_shown_separately_and_not_counted(sent):
+    v = {**BASE, "status": "ok", "issues": [
+        issue("citizenId", "passport_as_citizen_id", 44, "info", "สัญชาติไทยที่ไม่มีเลขบัตร ใช้เลข Passport แทน"),
+    ]}
+    emailer.send_summary_email(RESULT, Cfg(), [], validation=v)
+    subject, body = sent[0]
+
+    assert subject.endswith("· ✅ datadict ผ่าน")
+    assert "ℹ️ หมายเหตุ: กฎที่กำหนดเพิ่ม" in body
+    assert "citizenId — สัญชาติไทยที่ไม่มีเลขบัตร ใช้เลข Passport แทน: <strong>44</strong> แถว" in body
+    assert "warning" not in body  # ไม่นับเป็น warning และไม่อยู่ในตาราง
+
+
 def test_values_are_escaped(sent):
     v = {**BASE, "status": "failed", "issues": [issue("<b>x</b>", "required", 1, "error", "<script>")]}
     emailer.send_summary_email(RESULT, Cfg(), [], validation=v)

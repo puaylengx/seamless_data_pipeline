@@ -49,7 +49,11 @@ select
     NULL as numberOfSiblings,
     NULL as sequenceChild,
     NULL as numberOfSiblingsStillStudying,
-    NULLIF(TRIM(std.CitizenNumber), '') AS citizenId,
+    -- สัญชาติไทยที่ไม่มีเลขบัตรแต่มี Passport ใช้เลข Passport แทน (แจ้งจำนวนในอีเมลสรุป)
+    COALESCE(
+        NULLIF(TRIM(std.CitizenNumber), ''),
+        IIF(std.NationalityId = 93, NULLIF(TRIM(std.Passport), ''), NULL)
+    ) AS citizenId,
     NULLIF(TRIM(std.Passport), '') AS passportId,
     NULL as passportStartDate,
     NULL as passportEndDate,

@@ -101,5 +101,5 @@ def test_validate_adds_labels_and_status(dag, datadict_file):
     )
 
     assert out["status"] == "failed" and out["file"] == datadict_file.name
-    assert out["fields"] == 13 and out["rules"] > 0
+    assert out["fields"] == 14 and out["rules"] > 0
     assert [i["label"] for i in out["issues"]] == ["ต้องมีค่า", "ต้องมีค่า · ยกเว้น: ต่างชาติ"]

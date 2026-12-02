@@ -277,14 +277,16 @@ def staging_student_etl():
         issues = validate_against_datadict(engine, "dbo", "StagingStudent", spec)
 
         for i in issues:
-            logger.warning("❌ datadict: %s %s bad_rows=%s", i["column"], i["rule"], i["bad_rows"])
+            icon = "❌" if i["severity"] == "error" else "⚠️"
+            logger.warning("%s datadict: %s %s bad_rows=%s", icon, i["column"], i["rule"], i["bad_rows"])
         write_audit_line({"type": "datadict_check", "view": "dbo.StagingStudent", "issues": issues})
 
-        if issues:
+        errors = [i for i in issues if i["severity"] == "error"]
+        if errors:
             # fail เพื่อให้ task_failure_alert ส่งอีเมล; ข้อมูลโหลดเสร็จแล้ว ไม่ย้อนกลับ
-            raise AirflowFailException(f"dbo.StagingStudent ไม่ตรง datadict {len(issues)} รายการ (ดู log)")
-        logger.info("✅ dbo.StagingStudent ตรง datadict (%s ฟิลด์)", len(spec))
-        return {"fields": len(spec), "issues": 0}
+            raise AirflowFailException(f"dbo.StagingStudent ไม่ตรง datadict {len(errors)} รายการ (ดู log)")
+        logger.info("✅ dbo.StagingStudent ตรง datadict (%s ฟิลด์, warning %s)", len(spec), len(issues))
+        return {"fields": len(spec), "errors": 0, "warnings": len(issues)}
 
     # ------------------------------------------------------------
     # notify

@@ -39,7 +39,8 @@ select
         when 're'  then 'reenter'
         when 'ra'  then 're_admission'
     else 'Others' end as studentStatusName,
-    FORMAT(std.BirthDate, 'yyyy/MM/dd', 'th-TH') as birthdate,
+    -- วันที่เป็น yyyy-MM-dd (ค.ศ.); passport/deformCard ด้านล่างถ้ามีข้อมูลให้ใช้รูปแบบเดียวกัน
+    FORMAT(std.BirthDate, 'yyyy-MM-dd', 'en-US') as birthdate,
     -- ใช้ช่องแรกที่มีค่า: Email -> Email2 -> PersonalEmail
     COALESCE(NULLIF(TRIM(std.Email), ''), NULLIF(TRIM(std.Email2), ''), NULLIF(TRIM(std.PersonalEmail), '')) as email,
     nationality.NameEn as nationalityName,

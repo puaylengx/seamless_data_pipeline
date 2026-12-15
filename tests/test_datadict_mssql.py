@@ -21,7 +21,7 @@ COLUMNS = [
 VALID = {
     "studentCode": "6000001", "lastNameTh": "ใจดี", "lastNameEn": "Jaidee", "residentType": "resident",
     "programCode": "ICBE-001-B", "programName": "Business Economics 2008", "studentStatusName": "studying",
-    "birthdate": "2545/03/21", "citizenId": "3100900471234", "passportId": None, "admitYear": "2019", "numberOfSiblings": "2",
+    "birthdate": "2002-03-21", "citizenId": "3100900471234", "passportId": None, "admitYear": "2019", "numberOfSiblings": "2",
     "dateGraduation": None, "timestamp": "2026-12-02 10:00:00",
 }
 ROWS = [
@@ -34,7 +34,7 @@ ROWS = [
     {"studentCode": "6100001", "citizenId": None},                            # error: คนไทยรุ่นใหม่
     {"studentCode": "6200001", "residentType": None, "citizenId": None},      # error: residentType เป็น NULL
     {"studentStatusName": "deleted"},                                         # error: ไม่อยู่ในรายการ
-    {"birthdate": "2025-01-01"},                                              # error: รูปแบบผิด
+    {"birthdate": "2545/03/21"},                                              # error: รูปแบบผิด
     {"admitYear": "abc", "numberOfSiblings": "x", "timestamp": "not-a-date"},  # error: ชนิดข้อมูล
     {"studentCode": "12345678901"},                                           # error: ยาวเกิน 10
     {"dateGraduation": "2025-08-02"},                                         # ผ่าน (รูปแบบถูก)
@@ -51,7 +51,7 @@ EXPECTED = {
     ("required_non_resident", "citizenId", "warn"): 1,
     ("required", "citizenId", "error"): 2,
     ("allowed_values", "studentStatusName", "error"): 1,
-    ("format_yyyy/MM/dd", "birthdate", "error"): 1,
+    ("format_yyyy-MM-dd", "birthdate", "error"): 1,
     ("int", "admitYear", "error"): 1,
     ("float", "numberOfSiblings", "error"): 1,
     ("datetime", "timestamp", "error"): 1,
@@ -112,7 +112,7 @@ def test_failure_samples_show_student_codes(engine, datadict_file):
     assert got[("citizenId", "required")] == [{"studentCode": "6100001", "value": "(ว่าง)"}]
     assert got[("studentStatusName", "allowed_values")] == [{"studentCode": "6000001", "value": "deleted"}]
     # birthdate เป็นข้อมูลส่วนบุคคล: ไม่แสดงค่าจริง
-    assert got[("birthdate", "format_yyyy/MM/dd")] == [
+    assert got[("birthdate", "format_yyyy-MM-dd")] == [
         {"studentCode": "6000001", "value": "(ข้อมูลส่วนบุคคล · ยาว 10 ตัวอักษร)"}
     ]
     assert got[("programCode", "required_cohort_50_56")] is None  # warning ไม่ต้องมีตัวอย่าง

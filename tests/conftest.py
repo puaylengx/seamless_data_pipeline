@@ -23,7 +23,7 @@ FIELDS = [
     ("programCode", "VARCHAR(20)", "รหัสหลักสูตร", "Yes", "ICBE-001-B"),
     ("programName", "VARCHAR(255)", "ชื่อหลักสูตร", "Yes", "Business Economics 2008"),
     ("studentStatusName", "VARCHAR(50)", "สถานภาพ\n- studying\n- graduated", "Yes", "graduated"),
-    ("birthdate", "VARCHAR(20)", "วันเกิด", "Yes", "2531/01/23"),
+    ("birthdate", "VARCHAR(20)", "วันเกิด", "Yes", "1988-01-23"),
     ("citizenId", "VARCHAR(13)", "เลขบัตร", "Yes", "3100900471234"),
     ("passportId", "VARCHAR(20)", "เลข Passport", "Conditional", "AA1234567"),
     ("admitYear", "INT", "ปีที่เข้า", "Yes", 2007),
